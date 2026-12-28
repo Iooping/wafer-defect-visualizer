@@ -1,0 +1,62 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wafer Defect Visualizer — Joshua Cordova</title>
+<meta name="description" content="Interactive semiconductor wafer map: defect patterns, die yield, and process signatures. By Joshua Cordova, Equipment Engineering, Taiwan.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0b1220;color:#e8eefc}
+header{padding:28px 6vw 8px}h1{margin:0;font-size:clamp(1.8rem,4vw,2.8rem)}h1 span{color:#f2b33d}
+.sub{color:#9fb0d0;max-width:720px;line-height:1.6}
+main{display:grid;grid-template-columns:minmax(320px,560px) 1fr;gap:28px;padding:20px 6vw 50px}@media(max-width:900px){main{grid-template-columns:1fr}}
+canvas{width:100%;aspect-ratio:1;background:radial-gradient(circle at 50% 40%,#16233f,#0b1220);border:1px solid #26355c;border-radius:20px}
+.panel{background:#111c33;border:1px solid #26355c;border-radius:20px;padding:22px}
+button{background:#1b2a4d;color:#e8eefc;border:1px solid #33497e;border-radius:999px;padding:9px 16px;margin:4px;cursor:pointer;font-weight:600}
+button.on{background:#f2b33d;color:#17233b;border-color:#f2b33d}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
+.stat{background:#0b1220;border:1px solid #26355c;border-radius:14px;padding:14px;text-align:center}
+.stat b{display:block;font-size:1.5rem;color:#f2b33d}.stat span{font-size:.8rem;color:#9fb0d0}
+label{display:block;margin:14px 0 4px;color:#9fb0d0;font-size:.9rem}input[type=range]{width:100%}
+.note{color:#9fb0d0;line-height:1.6;font-size:.95rem}a{color:#f2b33d}
+</style></head><body>
+<header><h1>Wafer Defect <span>Visualizer</span></h1>
+<p class="sub">An interactive wafer map for semiconductor process intuition: pick a defect signature, tune density and die size, and watch yield respond. Built by <a href="https://cordova-portfolio.vercel.app">Joshua Cordova</a> — Computer Engineering × Equipment Engineering, Taiwan.</p></header>
+<main>
+<canvas id="cv" width="640" height="640"></canvas>
+<section class="panel">
+<h2>Defect signature</h2>
+<div id="patterns">
+<button data-p="random" class="on">Random particles</button><button data-p="edge">Edge ring</button><button data-p="scratch">Scratch</button><button data-p="cluster">Cluster</button><button data-p="center">Center spot</button><button data-p="donut">Donut</button>
+</div>
+<label>Defect density <span id="dv"></span><input type="range" id="density" min="0" max="100" value="35"></label>
+<label>Die size (mm) <span id="sv"></span><input type="range" id="die" min="4" max="20" value="10"></label>
+<button id="reroll">↻ New wafer</button>
+<div class="stats"><div class="stat"><b id="yield">–</b><span>die yield</span></div><div class="stat"><b id="good">–</b><span>good dies</span></div><div class="stat"><b id="total">–</b><span>total dies</span></div></div>
+<p class="note" id="explain"></p>
+<p class="note">How to read it: green dies pass, red dies contain a defect. Real fabs use maps like this to trace signatures back to tools — edge rings point to etch/deposition non-uniformity, scratches to handling, clusters to a particle source, donuts to radial process drift.</p>
+</section></main>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');let pattern='random',seed=7;
+const notes={random:'Random particles: airborne or handling contamination scattered evenly. Yield follows Poisson statistics — smaller dies survive better.',edge:'Edge ring: defects concentrated at the wafer edge — classic etch, deposition, or edge-bead removal non-uniformity.',scratch:'Scratch: a linear defect trail from handling, tweezers, or a damaged chuck. One event, many dead dies in a line.',cluster:'Cluster: a localized particle source — a flaking chamber part or a single contamination event.',center:'Center spot: dispense or spin-coating issue at wafer center, or a chucking problem.',donut:'Donut: radial process drift — temperature, gas flow, or plasma density varying with radius.'};
+function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648}
+function defects(n){const pts=[];for(let i=0;i<n;i++){let x,y,r,a;
+ if(pattern==='edge'){a=rnd()*6.283;r=0.86+rnd()*0.12;x=Math.cos(a)*r;y=Math.sin(a)*r}
+ else if(pattern==='scratch'){const t=rnd()*2-1;x=t;y=0.35*t+(rnd()-0.5)*0.05}
+ else if(pattern==='cluster'){x=0.35+(rnd()+rnd()-1)*0.28;y=-0.25+(rnd()+rnd()-1)*0.28}
+ else if(pattern==='center'){a=rnd()*6.283;r=Math.abs(rnd()+rnd()-1)*0.3;x=Math.cos(a)*r;y=Math.sin(a)*r}
+ else if(pattern==='donut'){a=rnd()*6.283;r=0.55+(rnd()-0.5)*0.18;x=Math.cos(a)*r;y=Math.sin(a)*r}
+ else{a=rnd()*6.283;r=Math.sqrt(rnd())*0.98;x=Math.cos(a)*r;y=Math.sin(a)*r}
+ if(x*x+y*y<=1)pts.push([x,y])}return pts}
+function draw(){seed=seed||7;const dens=+document.getElementById('density').value,die=+document.getElementById('die').value;
+ document.getElementById('dv').textContent=dens;document.getElementById('sv').textContent=die;
+ const pts=defects(dens*14),cell=die/150,half=320,R=300;let good=0,total=0;
+ ctx.clearRect(0,0,640,640);ctx.beginPath();ctx.arc(half,half,R,0,6.283);ctx.fillStyle='#1a2a4d';ctx.fill();ctx.strokeStyle='#f2b33d';ctx.lineWidth=2;ctx.stroke();
+ for(let gx=-1;gx<1;gx+=cell)for(let gy=-1;gy<1;gy+=cell){const cx=gx+cell/2,cy=gy+cell/2;if(cx*cx+cy*cy>0.97)continue;total++;
+  const bad=pts.some(p=>p[0]>=gx&&p[0]<gx+cell&&p[1]>=gy&&p[1]<gy+cell);if(!bad)good++;
+  ctx.fillStyle=bad?'#e5484d':'#2fbf71';ctx.globalAlpha=bad?0.95:0.75;
+  ctx.fillRect(half+gx*R+1,half+gy*R+1,cell*R-2,cell*R-2)}
+ ctx.globalAlpha=1;ctx.fillStyle='#fff';pts.forEach(p=>{ctx.beginPath();ctx.arc(half+p[0]*R,half+p[1]*R,2,0,6.283);ctx.fill()});
+ document.getElementById('yield').textContent=(100*good/total).toFixed(1)+'%';
+ document.getElementById('good').textContent=good;document.getElementById('total').textContent=total;
+ document.getElementById('explain').textContent=notes[pattern]}
+document.querySelectorAll('#patterns button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#patterns button').forEach(x=>x.classList.remove('on'));b.classList.add('on');pattern=b.dataset.p;draw()});
+document.getElementById('density').oninput=draw;document.getElementById('die').oninput=draw;
+document.getElementById('reroll').onclick=()=>{seed=Math.floor(Math.random()*1e9);draw()};draw();
+</script></body></html>
